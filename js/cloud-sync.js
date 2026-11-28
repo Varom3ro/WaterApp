@@ -372,7 +372,19 @@ async function _executeSyncToCloud(isManual = false) {
       .filter(v => v && v.fecha)
       .sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
 
-    ventasCronologicas.slice(0, 60).forEach(v => {
+    // 🛡️ Extraer movimientos de los últimos 5 días completos por fecha calendario (o al menos 60 movimientos)
+    const fechaCincoDiasAtras = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 4, 0, 0, 0);
+    const cincoDiasAtrasISO = `${fechaCincoDiasAtras.getFullYear()}-${String(fechaCincoDiasAtras.getMonth() + 1).padStart(2, '0')}-${String(fechaCincoDiasAtras.getDate()).padStart(2, '0')}`;
+
+    const ventas5Dias = ventasCronologicas.filter(v => {
+      if (!v || !v.fecha) return false;
+      const vIso = v.fecha.substring(0, 10);
+      return vIso >= cincoDiasAtrasISO;
+    });
+    // Garantizar que cubra los 5 días reales (o mínimo las últimas 60 ventas si estuvo cerrada)
+    const ventasAIncluir = (ventas5Dias.length >= 60) ? ventas5Dias : ventasCronologicas.slice(0, 120);
+
+    ventasAIncluir.forEach(v => {
       let metodoLabel = '💵 Pagado';
       if (v.tipo === 'credito') metodoLabel = '📋 Crédito';
       else if (v.tipo === 'cortesia') metodoLabel = '🎁 Cortesía';
@@ -436,7 +448,14 @@ async function _executeSyncToCloud(isManual = false) {
       .filter(m => m && m.fecha)
       .sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
 
-    mermasCronologicas.slice(0, 10).forEach(m => {
+    const mermas5Dias = mermasCronologicas.filter(m => {
+      if (!m || !m.fecha) return false;
+      const mIso = m.fecha.substring(0, 10);
+      return mIso >= cincoDiasAtrasISO;
+    });
+    const mermasAIncluir = (mermas5Dias.length > 0) ? mermas5Dias : mermasCronologicas.slice(0, 15);
+
+    mermasAIncluir.forEach(m => {
       const horaMerma = (typeof Utils.formatTime === 'function')
         ? Utils.formatTime(m.fecha)
         : (m.fecha ? new Date(m.fecha).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' }) : '');
@@ -716,7 +735,7 @@ async function _executeSyncToCloud(isManual = false) {
         mantenimientoFiltros: store.getConfig('mantenimientoFiltros', null)
       },
       stock_productos: prodsFisicos,
-      ultimos_movimientos: ultimosMovs.slice(0, 80),
+      ultimos_movimientos: ultimosMovs,
       analisis_mes: {
         totalMesUSD,
         totalMesBs,

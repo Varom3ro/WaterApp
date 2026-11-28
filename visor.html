@@ -4702,11 +4702,11 @@ function cambiarTab(tabName) {
           }
         });
 
-        // Limitar exactamente a los últimos 6 días con actividad
-        const ultimos6Dias = dayGroups.slice(0, 6);
+        // Limitar exactamente a los últimos 5 días con actividad
+        const ultimos5Dias = dayGroups.slice(0, 5);
 
         // Por defecto, colapsar todos los días (salvo si el usuario ya interactuó con uno)
-        ultimos6Dias.forEach(group => {
+        ultimos5Dias.forEach(group => {
           if (!feedUserInteractedDays.has(group.dayKey)) {
             collapsedFeedDays.add(group.dayKey);
           }
@@ -4738,7 +4738,7 @@ function cambiarTab(tabName) {
           return m.descripcion || m.tipo || 'Recarga';
         };
 
-        const htmlPieces = ultimos6Dias.map(group => {
+        const htmlPieces = ultimos5Dias.map(group => {
           const isCollapsed = collapsedFeedDays.has(group.dayKey);
 
           const itemsHtml = group.items.map(m => {
