@@ -695,6 +695,116 @@ async function _executeSyncToCloud(isManual = false) {
       };
     }
 
+    // 💰 Resumen ultraligero de Caja Chica en tiempo real (solo lectura del store, sin alterar su flujo)
+    let cajaChicaHoyInfo = null;
+    try {
+      const ccHoy = (typeof store.getCajaChica === 'function') ? store.getCajaChica(hoyLocalStr) : null;
+      const allCfgs = store.getAll('configuracion') || [];
+      let arrastre = null;
+      const ccPrevias = allCfgs
+        .filter(c => c && typeof c.id === 'string' && c.id.startsWith('caja_chica_') && c.id.slice(11) < hoyLocalStr && c.value)
+        .sort((a, b) => b.id.localeCompare(a.id));
+      for (const prevEntry of ccPrevias) {
+        const pv = prevEntry.value;
+        if (!pv) continue;
+        const fPrev = prevEntry.id.slice(11);
+        const pRet = Array.isArray(pv.retiros) ? pv.retiros : [];
+        const pRetUSD = pRet.filter(rt => rt && rt.moneda !== 'Bs').reduce((s, rt) => s + (parseFloat(rt.monto) || 0), 0);
+        const pRetBs = pRet.filter(rt => rt && rt.moneda === 'Bs').reduce((s, rt) => s + (parseFloat(rt.monto) || 0), 0);
+        if (pv.cierre) {
+          let postUSD = 0;
+          let postBs = 0;
+          const cierreTs = pv.cierre.updatedAt ? new Date(pv.cierre.updatedAt).getTime() : 0;
+          if (cierreTs > 0) {
+            pRet.forEach(rt => {
+              const rTs = rt && rt.createdAt ? new Date(rt.createdAt).getTime() : 0;
+              if (rTs > cierreTs) {
+                if (rt.moneda === 'Bs') postBs += (parseFloat(rt.monto) || 0);
+                else postUSD += (parseFloat(rt.monto) || 0);
+              }
+            });
+          }
+          arrastre = {
+            fecha: fPrev,
+            usd: Math.round(((parseFloat(pv.cierre.montoUSD) || 0) - postUSD) * 100) / 100,
+            bs: Math.round(((parseFloat(pv.cierre.montoBs) || 0) - postBs) * 100) / 100
+          };
+          break;
+        } else if (pv.inicio || pRet.length > 0) {
+          arrastre = {
+            fecha: fPrev,
+            usd: Math.round(((parseFloat(pv.inicio?.montoUSD) || 0) - pRetUSD) * 100) / 100,
+            bs: Math.round(((parseFloat(pv.inicio?.montoBs) || 0) - pRetBs) * 100) / 100
+          };
+          break;
+        }
+      }
+
+      const retirosHoy = Array.isArray(ccHoy?.retiros) ? ccHoy.retiros : [];
+      const totalRetirosUSD = retirosHoy.filter(rt => rt && rt.moneda !== 'Bs').reduce((s, rt) => s + (parseFloat(rt.monto) || 0), 0);
+      const totalRetirosBs = retirosHoy.filter(rt => rt && rt.moneda === 'Bs').reduce((s, rt) => s + (parseFloat(rt.monto) || 0), 0);
+      const tieneInicioHoy = Boolean(ccHoy?.inicio);
+      const tieneCierreHoy = Boolean(ccHoy?.cierre);
+      const baseUSD = tieneInicioHoy ? (parseFloat(ccHoy.inicio.montoUSD) || 0) : (arrastre ? arrastre.usd : 0);
+      const baseBs = tieneInicioHoy ? (parseFloat(ccHoy.inicio.montoBs) || 0) : (arrastre ? arrastre.bs : 0);
+
+      let saldoActualUSD = 0;
+      let saldoActualBs = 0;
+      let estadoCC = 'sin_registro';
+
+      if (tieneCierreHoy) {
+        let retirosPostCierreUSD = 0;
+        let retirosPostCierreBs = 0;
+        const cierreTs = ccHoy.cierre.updatedAt ? new Date(ccHoy.cierre.updatedAt).getTime() : 0;
+        if (cierreTs > 0) {
+          retirosHoy.forEach(rt => {
+            const rTs = rt && rt.createdAt ? new Date(rt.createdAt).getTime() : 0;
+            if (rTs > cierreTs) {
+              if (rt.moneda === 'Bs') retirosPostCierreBs += (parseFloat(rt.monto) || 0);
+              else retirosPostCierreUSD += (parseFloat(rt.monto) || 0);
+            }
+          });
+        }
+        saldoActualUSD = Math.round(((parseFloat(ccHoy.cierre.montoUSD) || 0) - retirosPostCierreUSD) * 100) / 100;
+        saldoActualBs = Math.round(((parseFloat(ccHoy.cierre.montoBs) || 0) - retirosPostCierreBs) * 100) / 100;
+        estadoCC = 'cerrada';
+      } else {
+        saldoActualUSD = Math.round((baseUSD + efectivoUSD - totalRetirosUSD) * 100) / 100;
+        saldoActualBs = Math.round((baseBs + efectivoBs - totalRetirosBs) * 100) / 100;
+        estadoCC = tieneInicioHoy
+          ? 'abierta'
+          : (arrastre ? 'arrastre' : ((efectivoUSD > 0 || efectivoBs > 0 || retirosHoy.length > 0) ? 'abierta' : 'sin_registro'));
+      }
+
+      cajaChicaHoyInfo = {
+        fecha: hoyLocalStr,
+        estado: estadoCC,
+        saldoActualUSD,
+        saldoActualBs,
+        baseUSD: Math.round(baseUSD * 100) / 100,
+        baseBs: Math.round(baseBs * 100) / 100,
+        origenBase: tieneInicioHoy ? 'inicio_hoy' : (arrastre ? 'arrastre' : 'cero'),
+        fechaArrastre: (!tieneInicioHoy && arrastre) ? arrastre.fecha : null,
+        efectivoHoyUSD: Math.round(efectivoUSD * 100) / 100,
+        efectivoHoyBs: Math.round(efectivoBs * 100) / 100,
+        totalRetirosUSD: Math.round(totalRetirosUSD * 100) / 100,
+        totalRetirosBs: Math.round(totalRetirosBs * 100) / 100,
+        inicio: ccHoy?.inicio ? { montoUSD: ccHoy.inicio.montoUSD || 0, montoBs: ccHoy.inicio.montoBs || 0, hora: ccHoy.inicio.hora || '', nota: ccHoy.inicio.nota || '' } : null,
+        cierre: ccHoy?.cierre ? { montoUSD: ccHoy.cierre.montoUSD || 0, montoBs: ccHoy.cierre.montoBs || 0, hora: ccHoy.cierre.hora || '', nota: ccHoy.cierre.nota || '', updatedAt: ccHoy.cierre.updatedAt || '' } : null,
+        retiros: retirosHoy.slice(-20).map(rt => ({
+          id: rt.id,
+          hora: rt.hora || '',
+          fecha: rt.fecha || hoyLocalStr,
+          monto: parseFloat(rt.monto) || 0,
+          moneda: rt.moneda === 'Bs' ? 'Bs' : 'USD',
+          responsable: rt.responsable || '',
+          motivo: rt.motivo || ''
+        }))
+      };
+    } catch (ccErr) {
+      console.warn('[CloudSync] Error calculando resumen de caja chica:', ccErr);
+    }
+
     const payload = {
       empresa_email: email,
       nombre_empresa: empresaNombre,
@@ -720,6 +830,7 @@ async function _executeSyncToCloud(isManual = false) {
         litrosMermasHoy,
         desglose_metodos: desgloseMetodos,
         cierre: cierreHoyInfo,
+        caja_chica: cajaChicaHoyInfo,
         rol_activo: (typeof store.getUserRole === 'function') ? store.getUserRole() : (sessionStorage.getItem('userRole') || 'operario'),
         ack_catalogo_ts: parseInt(localStorage.getItem('ultimo_catalogo_remoto_ts') || '0') || 0,
         ack_stock_ts: parseInt(localStorage.getItem('ultimo_ajuste_stock_aplicado') || '0') || 0,

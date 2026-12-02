@@ -1832,6 +1832,7 @@ body.hide-montos .caja-value,
 body.hide-montos .caja-sub,
 body.hide-montos .feed-amount,
 body.hide-montos .monto-sensible,
+body.hide-montos .cc-amount-blur,
 body.hide-montos #stat-mes-usd,
 body.hide-montos #stat-mes-bs,
 body.hide-montos #cierre-efectivo-usd,
@@ -1842,6 +1843,189 @@ body.hide-montos #cierre-digital-usd {
   user-select: none !important;
   pointer-events: none !important;
   transition: filter 0.2s ease, opacity 0.2s ease !important;
+}
+
+/* 💰 Caja Chica Acumulada en Visor (Card + Accordion nativo) */
+.cc-visor-card {
+  container-type: inline-size;
+  background: var(--neu-surface);
+  border-radius: 18px;
+  border: 1px solid #fff;
+  border-left: 4px solid #10B981;
+  box-shadow: var(--neu-shadow-sm);
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cc-visor-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cc-visor-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 800;
+  font-family: 'Space Grotesk', sans-serif;
+  color: var(--neu-text-main);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cc-status-badge {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.cc-totals-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+@container (min-width: 300px) {
+  .cc-totals-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.cc-total-box {
+  background: var(--neu-bg);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 12px;
+  padding: 10px 12px;
+  box-shadow: var(--neu-shadow-inset);
+}
+.cc-total-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--neu-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.cc-total-num {
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-family: 'Space Grotesk', sans-serif;
+  margin-top: 2px;
+  line-height: 1.15;
+}
+.cc-mini-breakdown {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.cc-mini-cell {
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 10px;
+  padding: 7px 8px;
+}
+.cc-mini-lbl {
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: #64748B;
+}
+.cc-mini-val {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #0F172A;
+  margin-top: 2px;
+  line-height: 1.25;
+}
+.cc-details {
+  border-top: 1px dashed rgba(148, 163, 184, 0.4);
+  padding-top: 8px;
+}
+.cc-details > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #0F172A;
+  cursor: pointer;
+  padding: 4px 2px;
+  user-select: none;
+}
+.cc-details > summary::-webkit-details-marker {
+  display: none;
+}
+.cc-details > summary::before {
+  content: "";
+  inline-size: 0.65em;
+  block-size: 0.65em;
+  flex-shrink: 0;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  margin-right: 2px;
+}
+.cc-details[open] > summary::before {
+  transform: rotate(45deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cc-details > summary::before {
+    transition: transform 0.2s ease;
+  }
+  .cc-details::details-content {
+    transition: block-size 0.25s ease, content-visibility 0.25s ease;
+    transition-behavior: allow-discrete;
+  }
+}
+.cc-details::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+.cc-details:not([open])::details-content {
+  block-size: 0;
+}
+.cc-retiros-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.cc-retiro-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 0.74rem;
+}
+.cc-sede-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cc-sede-row {
+  width: 100%;
+  text-align: left;
+  background: var(--neu-bg);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 12px;
+  padding: 9px 11px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.cc-sede-row:hover {
+  background: #F0FDF4;
+  border-color: #86EFAC;
 }
 
 .refill-sede-bar {
@@ -2234,6 +2418,9 @@ body.hide-montos #cierre-digital-usd {
         </div>
       </div>
 
+      <!-- Acumulado de Caja Chica en Tiempo Real -->
+      <div id="caja-chica-hoy-section" style="margin-top: 16px;"></div>
+
       <!-- Tanque Widget Físico Neumórfico -->
       <h3 class="section-title">🌊 Nivel del Tanque de Agua</h3>
       <div class="tank-card">
@@ -2513,6 +2700,9 @@ body.hide-montos #cierre-digital-usd {
           </div>
         </div>
       </div>
+
+      <!-- Consolidado Acumulado de Cajas Chicas (Todas las Tiendas) -->
+      <div id="multisede-caja-chica-container" style="margin-top: 16px;"></div>
 
       <!-- Sección de Cierre de la Tienda Seleccionada -->
       <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 20px; margin-bottom: 10px;">
@@ -3906,6 +4096,10 @@ function renderizarConsolidadoYRankingMultisede(periodo = 'hoy') {
     checklistContainer.innerHTML = checklistHtml;
   }
 
+  if (typeof renderizarCajaChicaMultisede === 'function') {
+    renderizarCajaChicaMultisede('multisede-caja-chica-container');
+  }
+
   // =========================================================================
   // B) RENDERIZAR CONSOLIDADO Y RANKING EN TAB STATS (ANÁLISIS)
   // =========================================================================
@@ -3971,6 +4165,297 @@ function renderizarConsolidadoYRankingMultisede(periodo = 'hoy') {
       `;
     }).join('');
   }
+}
+
+// 💰 Helper para calcular estado en vivo de Caja Chica de una tienda
+function calcularEstadoCajaChicaVisor(storeData) {
+  const empty = {
+    tieneDatos: false,
+    saldoUSD: 0,
+    saldoBs: 0,
+    baseUSD: 0,
+    baseBs: 0,
+    efectivoHoyUSD: 0,
+    efectivoHoyBs: 0,
+    retirosUSD: 0,
+    retirosBs: 0,
+    retiros: [],
+    estado: 'sin_registro',
+    badgeText: '⚪ Sin registro',
+    badgeBg: '#F1F5F9',
+    badgeColor: '#475569',
+    fechaRef: '',
+    inicioHora: '',
+    cierreHora: ''
+  };
+  if (!storeData) return empty;
+
+  const cc = storeData.caja_chica || storeData.resumen_hoy?.caja_chica || null;
+  const r = storeData.resumen_hoy || {};
+  const hoyStr = (typeof getTodayISOVisor === 'function') ? getTodayISOVisor() : new Date().toISOString().slice(0, 10);
+
+  let syncDateISO = '';
+  if (storeData.ultima_actualizacion) {
+    const dSync = new Date(storeData.ultima_actualizacion);
+    if (!isNaN(dSync.getTime())) {
+      syncDateISO = `${dSync.getFullYear()}-${String(dSync.getMonth() + 1).padStart(2, '0')}-${String(dSync.getDate()).padStart(2, '0')}`;
+    }
+  }
+  const efLiveUSD = (syncDateISO === hoyStr) ? (parseFloat(r.efectivoUSD) || 0) : 0;
+  const efLiveBs = (syncDateISO === hoyStr) ? (parseFloat(r.efectivoBs) || 0) : 0;
+
+  if (!cc) {
+    if (efLiveUSD === 0 && efLiveBs === 0) return empty;
+    return {
+      ...empty,
+      tieneDatos: true,
+      saldoUSD: Math.round(efLiveUSD * 100) / 100,
+      saldoBs: Math.round(efLiveBs * 100) / 100,
+      efectivoHoyUSD: Math.round(efLiveUSD * 100) / 100,
+      efectivoHoyBs: Math.round(efLiveBs * 100) / 100,
+      estado: 'abierta',
+      badgeText: '🟢 En vivo (Hoy)',
+      badgeBg: '#DCFCE7',
+      badgeColor: '#166534',
+      fechaRef: hoyStr
+    };
+  }
+
+  const esDeHoy = cc.fecha === hoyStr;
+  if (esDeHoy) {
+    const cerrado = cc.estado === 'cerrada';
+    const arrastre = cc.estado === 'arrastre';
+    const baseUSD = parseFloat(cc.baseUSD) || 0;
+    const baseBs = parseFloat(cc.baseBs) || 0;
+    const efUSD = cerrado ? (parseFloat(cc.efectivoHoyUSD) || efLiveUSD) : Math.max(parseFloat(cc.efectivoHoyUSD) || 0, efLiveUSD);
+    const efBs = cerrado ? (parseFloat(cc.efectivoHoyBs) || efLiveBs) : Math.max(parseFloat(cc.efectivoHoyBs) || 0, efLiveBs);
+    const retUSD = parseFloat(cc.totalRetirosUSD) || 0;
+    const retBs = parseFloat(cc.totalRetirosBs) || 0;
+    const saldoUSD = cerrado
+      ? (parseFloat(cc.saldoActualUSD) || 0)
+      : Math.round((baseUSD + efUSD - retUSD) * 100) / 100;
+    const saldoBs = cerrado
+      ? (parseFloat(cc.saldoActualBs) || 0)
+      : Math.round((baseBs + efBs - retBs) * 100) / 100;
+
+    let badgeText = '🟢 En vivo';
+    let badgeBg = '#DCFCE7';
+    let badgeColor = '#166534';
+    if (cerrado) {
+      badgeText = cc.cierre?.hora ? `🔒 Cerrada · ${cc.cierre.hora}` : '🔒 Cerrada';
+      badgeBg = '#DBEAFE';
+      badgeColor = '#1E40AF';
+    } else if (arrastre) {
+      const fShort = cc.fechaArrastre ? cc.fechaArrastre.slice(5).split('-').reverse().join('/') : '';
+      badgeText = fShort ? `🔄 Arrastre ${fShort}` : '🔄 Arrastre';
+      badgeBg = '#FEF3C7';
+      badgeColor = '#92400E';
+    } else if (cc.estado === 'sin_registro') {
+      badgeText = '⚪ Sin apertura hoy';
+      badgeBg = '#F1F5F9';
+      badgeColor = '#475569';
+    }
+
+    return {
+      tieneDatos: cc.estado !== 'sin_registro' || efUSD !== 0 || efBs !== 0 || (Array.isArray(cc.retiros) && cc.retiros.length > 0),
+      saldoUSD,
+      saldoBs,
+      baseUSD,
+      baseBs,
+      efectivoHoyUSD: efUSD,
+      efectivoHoyBs: efBs,
+      retirosUSD: retUSD,
+      retirosBs: retBs,
+      retiros: Array.isArray(cc.retiros) ? cc.retiros : [],
+      estado: cc.estado || 'abierta',
+      badgeText,
+      badgeBg,
+      badgeColor,
+      fechaRef: cc.fecha || hoyStr,
+      inicioHora: cc.inicio?.hora || '',
+      cierreHora: cc.cierre?.hora || ''
+    };
+  }
+
+  // Snapshot de fecha anterior: mostrar acumulado anterior + efectivo cobrado hoy si sincronizó hoy
+  const baseArrUSD = parseFloat(cc.saldoActualUSD) || 0;
+  const baseArrBs = parseFloat(cc.saldoActualBs) || 0;
+  const fShort = cc.fecha ? cc.fecha.slice(5).split('-').reverse().join('/') : '';
+  return {
+    tieneDatos: true,
+    saldoUSD: Math.round((baseArrUSD + efLiveUSD) * 100) / 100,
+    saldoBs: Math.round((baseArrBs + efLiveBs) * 100) / 100,
+    baseUSD: baseArrUSD,
+    baseBs: baseArrBs,
+    efectivoHoyUSD: efLiveUSD,
+    efectivoHoyBs: efLiveBs,
+    retirosUSD: 0,
+    retirosBs: 0,
+    retiros: [],
+    estado: 'arrastre',
+    badgeText: fShort ? `🔄 Arrastre ${fShort}` : '🔄 Arrastre',
+    badgeBg: '#FEF3C7',
+    badgeColor: '#92400E',
+    fechaRef: cc.fecha || '',
+    inicioHora: '',
+    cierreHora: cc.cierre?.hora || ''
+  };
+}
+
+function renderizarCajaChicaTienda(storeData) {
+  const cont = document.getElementById('caja-chica-hoy-section');
+  if (!cont) return;
+
+  const st = calcularEstadoCajaChicaVisor(storeData);
+  const fmtBs = (v) => (Number(v) || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtUsd = (v) => (Number(v) || 0).toFixed(2);
+  const retirosCount = st.retiros.length;
+
+  const retirosListHtml = retirosCount > 0
+    ? `<div class="cc-retiros-list">${st.retiros.map(rt => `
+        <div class="cc-retiro-item">
+          <div style="min-width:0;">
+            <div style="font-weight:800; color:#92400E;">👤 ${escapeHtml(rt.responsable || 'Sin responsable')} <span style="font-weight:600; color:#B45309;">· ${escapeHtml(rt.hora || '')}</span></div>
+            <div style="color:#78350F; font-size:0.71rem; margin-top:2px;">${escapeHtml(rt.motivo || 'Sin motivo especificado')}</div>
+          </div>
+          <div class="cc-amount-blur" style="font-weight:800; color:#B45309; white-space:nowrap;">
+            - ${rt.moneda === 'Bs' ? `Bs ${fmtBs(rt.monto)}` : `$ ${fmtUsd(rt.monto)}`}
+          </div>
+        </div>
+      `).join('')}</div>`
+    : `<div style="font-size:0.74rem; color:#64748B; padding:6px 2px;">Sin retiros registrados en el día de hoy.</div>`;
+
+  const horarioHtml = (st.inicioHora || st.cierreHora)
+    ? `<div style="font-size:0.7rem; color:#64748B; margin-top:6px;">
+         ${st.inicioHora ? `🟢 Apertura: <strong>${escapeHtml(st.inicioHora)}</strong>` : ''}
+         ${st.inicioHora && st.cierreHora ? ' · ' : ''}
+         ${st.cierreHora ? `🔒 Cierre: <strong>${escapeHtml(st.cierreHora)}</strong>` : ''}
+       </div>`
+    : '';
+
+  cont.innerHTML = `
+    <article class="cc-visor-card" aria-label="Caja Chica Acumulada">
+      <header class="cc-visor-header">
+        <h3 class="cc-visor-title">💰 Caja Chica Acumulada</h3>
+        <span class="cc-status-badge" style="background:${st.badgeBg}; color:${st.badgeColor};">${escapeHtml(st.badgeText)}</span>
+      </header>
+
+      <div class="cc-totals-grid">
+        <div class="cc-total-box">
+          <div class="cc-total-label">💵 Acumulado USD</div>
+          <div class="cc-total-num cc-amount-blur" style="color:${st.saldoUSD < 0 ? '#DC2626' : '#059669'};">$ ${fmtUsd(st.saldoUSD)}</div>
+        </div>
+        <div class="cc-total-box">
+          <div class="cc-total-label">💴 Acumulado Bs</div>
+          <div class="cc-total-num cc-amount-blur" style="color:${st.saldoBs < 0 ? '#DC2626' : '#0284C7'};">Bs ${fmtBs(st.saldoBs)}</div>
+        </div>
+      </div>
+
+      <div class="cc-mini-breakdown">
+        <div class="cc-mini-cell">
+          <div class="cc-mini-lbl">${st.estado === 'arrastre' ? 'Base Arrastre' : 'Inicio Hoy'}</div>
+          <div class="cc-mini-val cc-amount-blur">$ ${fmtUsd(st.baseUSD)}<br/><span style="color:#475569; font-weight:700;">Bs ${fmtBs(st.baseBs)}</span></div>
+        </div>
+        <div class="cc-mini-cell">
+          <div class="cc-mini-lbl">+ Efectivo Hoy</div>
+          <div class="cc-mini-val cc-amount-blur" style="color:#059669;">+$ ${fmtUsd(st.efectivoHoyUSD)}<br/><span style="font-weight:700;">+Bs ${fmtBs(st.efectivoHoyBs)}</span></div>
+        </div>
+        <div class="cc-mini-cell">
+          <div class="cc-mini-lbl">- Retiros (${retirosCount})</div>
+          <div class="cc-mini-val cc-amount-blur" style="color:${(st.retirosUSD > 0 || st.retirosBs > 0) ? '#B45309' : '#64748B'};">-$ ${fmtUsd(st.retirosUSD)}<br/><span style="font-weight:700;">-Bs ${fmtBs(st.retirosBs)}</span></div>
+        </div>
+      </div>
+
+      <details class="cc-details">
+        <summary><span>💸 Retiros de hoy (${retirosCount}) · Ver detalle</span></summary>
+        <div>
+          ${retirosListHtml}
+          ${horarioHtml}
+        </div>
+      </details>
+    </article>
+  `;
+}
+
+function renderizarCajaChicaMultisede(targetId = 'multisede-caja-chica-container') {
+  const cont = document.getElementById(targetId);
+  if (!cont) return;
+
+  const sedesKeys = Object.keys(REFILLH2O_SEDES || {});
+  if (sedesKeys.length === 0) {
+    cont.innerHTML = '';
+    return;
+  }
+
+  let sumUSD = 0;
+  let sumBs = 0;
+  let sumRetUSD = 0;
+  let sumRetBs = 0;
+  let sumRetCount = 0;
+
+  const rows = sedesKeys.map(email => {
+    const info = REFILLH2O_SEDES[email];
+    const tienda = cacheGlobalTiendas[email.toLowerCase()];
+    const st = calcularEstadoCajaChicaVisor(tienda);
+    sumUSD += st.saldoUSD;
+    sumBs += st.saldoBs;
+    sumRetUSD += st.retirosUSD;
+    sumRetBs += st.retirosBs;
+    sumRetCount += st.retiros.length;
+    return { email, sede: info.sede, st };
+  });
+
+  const fmtBs = (v) => (Number(v) || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtUsd = (v) => (Number(v) || 0).toFixed(2);
+
+  const listHtml = rows.map(row => {
+    const retCount = row.st.retiros.length;
+    return `
+      <button type="button" class="cc-sede-row" onclick="cambiarSedeRefillH2O('${escapeHtml(row.email)}'); cambiarTab('hoy');">
+        <div style="min-width:0;">
+          <div style="font-size:0.84rem; font-weight:800; color:#0F172A;">🏪 ${escapeHtml(row.sede)}</div>
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:3px;">
+            <span class="cc-status-badge" style="background:${row.st.badgeBg}; color:${row.st.badgeColor}; font-size:0.64rem; padding:2px 7px;">${escapeHtml(row.st.badgeText)}</span>
+            ${retCount > 0 ? `<span style="font-size:0.66rem; font-weight:700; color:#B45309;">💸 ${retCount} retiro(s) hoy</span>` : ''}
+          </div>
+        </div>
+        <div style="text-align:right; flex-shrink:0;">
+          <div class="cc-amount-blur" style="font-size:0.9rem; font-weight:800; font-family:'Space Grotesk', sans-serif; color:${row.st.saldoUSD < 0 ? '#DC2626' : '#059669'};">$ ${fmtUsd(row.st.saldoUSD)}</div>
+          <div class="cc-amount-blur" style="font-size:0.74rem; font-weight:700; color:#0284C7;">Bs ${fmtBs(row.st.saldoBs)}</div>
+        </div>
+      </button>
+    `;
+  }).join('');
+
+  cont.innerHTML = `
+    <article class="cc-visor-card" aria-label="Acumulado en Cajas Chicas de toda la Red">
+      <header class="cc-visor-header">
+        <h3 class="cc-visor-title">💰 Cajas Chicas Acumuladas (Red)</h3>
+        <span class="cc-status-badge" style="background:#DCFCE7; color:#166534;">${rows.length} Tiendas</span>
+      </header>
+
+      <div class="cc-totals-grid">
+        <div class="cc-total-box">
+          <div class="cc-total-label">💵 Total Red USD</div>
+          <div class="cc-total-num cc-amount-blur" style="color:#059669;">$ ${fmtUsd(sumUSD)}</div>
+        </div>
+        <div class="cc-total-box">
+          <div class="cc-total-label">💴 Total Red Bs</div>
+          <div class="cc-total-num cc-amount-blur" style="color:#0284C7;">Bs ${fmtBs(sumBs)}</div>
+        </div>
+      </div>
+
+      ${sumRetCount > 0 ? `
+        <div style="font-size:0.74rem; font-weight:700; color:#92400E; background:#FFFBEB; border:1px solid #FDE68A; border-radius:10px; padding:7px 10px;">
+          💸 Retiros hoy en la red (${sumRetCount}): <span class="cc-amount-blur">-$ ${fmtUsd(sumRetUSD)} · -Bs ${fmtBs(sumRetBs)}</span>
+        </div>
+      ` : ''}
+
+      <div class="cc-sede-list">
+        ${listHtml}
+      </div>
+    </article>
+  `;
 }
 
 // 🌐 Calcula los totales consolidados de la red sumando todas las sedes
@@ -4077,6 +4562,10 @@ function renderizarConsolidadoEnPantallaPrincipal() {
         <div class="caja-sub">Consolidado Total</div>
       </div>
     `;
+  }
+
+  if (typeof renderizarCajaChicaMultisede === 'function') {
+    renderizarCajaChicaMultisede('caja-chica-hoy-section');
   }
 }
 
@@ -4953,6 +5442,11 @@ function cambiarTab(tabName) {
 
     // 🛡️ Renderizar Veredicto de Cuadre y Últimos 5 Cierres de Caja
     renderizarCuadreYUltimos5Cierres(storeData);
+
+    // 💰 Renderizar Acumulado en Tiempo Real de Caja Chica
+    if (typeof renderizarCajaChicaTienda === 'function') {
+      renderizarCajaChicaTienda(storeData);
+    }
   }
 
   // =========================================================================
