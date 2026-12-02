@@ -420,6 +420,38 @@ class Store {
                     'Monte Alto',
                     'Los Guayabitos'
                 ]
+            },
+            santa_paula: {
+                id: 'santa_paula',
+                nombre: 'Santa Paula / El Cafetal - Baruta',
+                municipios: ['Baruta', 'El Hatillo', 'Sucre', 'Chacao', 'Libertador'],
+                urbanizaciones: [
+                    'Santa Paula',
+                    'El Cafetal',
+                    'San Luis',
+                    'Santa Sofía',
+                    'Santa Ana',
+                    'Santa Clara',
+                    'Santa Marta',
+                    'Caurimare',
+                    'Cerro Verde',
+                    'Los Naranjos',
+                    'Los Pomelos',
+                    'Lomas del Mirador',
+                    'Lomas de San Román',
+                    'San Román',
+                    'Chuao',
+                    'Macaracuay',
+                    'La Guairita',
+                    'Vizcaya',
+                    'El Peñón',
+                    'Lomas de Las Mercedes',
+                    'Las Mercedes',
+                    'Valle Arriba',
+                    'Colinas de Tamanaco',
+                    'Los Samanes',
+                    'La Tahona'
+                ]
             }
         };
     }
