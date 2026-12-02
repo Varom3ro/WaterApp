@@ -28,6 +28,8 @@ export function renderConfiguracion(container) {
   const unidadCaudalimetro = store.getConfig('unidadCaudalimetro') || 'L';
   const cortesiaBotellonNuevo = store.getConfig('cortesiaBotellonNuevo') === true;
   const moduloMermaLavado = store.getConfig('moduloMermaLavado') !== false;
+  const zonasPresetsOrdenados = Object.values(store.getZonasPresets() || {})
+    .sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es', { sensitivity: 'base' }));
   const mermaLavadoBase20L = parseFloat(store.getConfig('mermaLavadoBase20L')) || 1.0;
   const bloquearVentaSinAgua = store.getConfig('bloquearVentaSinAgua') === true;
   const metodosPago = store.getMetodosPago(false);
@@ -387,12 +389,7 @@ export function renderConfiguracion(container) {
             </label>
             <select id="select-preset-zonas" class="form-control" style="font-size: 12px; padding: 4px 10px; height: 32px; min-width: 210px; cursor: pointer; border-radius: 6px; font-weight: 500;">
               <option value="">-- Seleccionar plantilla --</option>
-              <option value="este">📍 La California / Sucre</option>
-              <option value="oeste">📍 El Paraíso / Libertador</option>
-              <option value="santa_eduvigis">📍 Santa Eduvigis / Sucre - Chacao</option>
-              <option value="santa_fe">📍 Santa Fe / Baruta</option>
-              <option value="la_trinidad">📍 La Trinidad / Baruta - El Hatillo</option>
-              <option value="santa_paula">📍 Santa Paula / El Cafetal - Baruta</option>
+              ${zonasPresetsOrdenados.map(p => `<option value="${Utils.escapeHtml(p.id)}">📍 ${Utils.escapeHtml(p.nombre)}</option>`).join('')}
             </select>
           </div>
         </div>

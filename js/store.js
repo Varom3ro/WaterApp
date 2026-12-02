@@ -452,6 +452,38 @@ class Store {
                     'Los Samanes',
                     'La Tahona'
                 ]
+            },
+            santa_rosa: {
+                id: 'santa_rosa',
+                nombre: 'Santa Rosa de Lima / Baruta',
+                municipios: ['Baruta', 'Chacao', 'El Hatillo', 'Sucre', 'Libertador'],
+                urbanizaciones: [
+                    'Santa Rosa de Lima',
+                    'San Román',
+                    'Lomas de San Román',
+                    'Las Mercedes',
+                    'Lomas de Las Mercedes',
+                    'Valle Arriba',
+                    'Chuao',
+                    'Caurimare',
+                    'El Cafetal',
+                    'Santa Sofía',
+                    'Santa Paula',
+                    'San Luis',
+                    'Santa Clara',
+                    'Colinas de Bello Monte',
+                    'Colinas de Tamanaco',
+                    'Lomas del Mirador',
+                    'Lomas de Chuao',
+                    'Bello Monte',
+                    'Prados del Este',
+                    'Santa Fe Norte',
+                    'Santa Fe Sur',
+                    'El Peñón',
+                    'Altamira',
+                    'Chacao',
+                    'El Rosal'
+                ]
             }
         };
     }
