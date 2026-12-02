@@ -4167,26 +4167,58 @@ function cambiarTab(tabName) {
           const prodsCat = rpcRes.catalogo_inicial
             .filter(item => item.categoria === 'producto')
             .map(p => ({
+              id: p.id,
               nombre: p.nombre,
               stock: parseInt(p.stock) || 0,
               precio: parseFloat(p.precio) || 0
             }));
           if (prodsCat.length > 0) {
-            // 🛡️ Blindaje de Inventario: Preservar el stock físico real reportado por la tienda
-            const stockRealMap = {};
+            // 🛡️ Blindaje de Inventario: Preservar stock físico reportado (por ID y respaldo por nombre)
+            // y superponer ajustes atómicos pendientes aún no confirmados por el POS
+            const stockRealById = {};
+            const stockRealByName = {};
             if (Array.isArray(storeData.stock_productos)) {
               storeData.stock_productos.forEach(sp => {
-                if (sp && sp.nombre) {
-                  stockRealMap[sp.nombre.toLowerCase().trim()] = sp.stock;
+                if (!sp) return;
+                const st = parseInt(sp.stock) || 0;
+                if (sp.id !== undefined && sp.id !== null && sp.id !== '') {
+                  stockRealById[String(sp.id)] = st;
+                }
+                if (sp.nombre) {
+                  stockRealByName[sp.nombre.toLowerCase().trim()] = st;
                 }
               });
             }
+            const ackTs = parseInt(storeData.resumen_hoy?.ack_stock_ts || '0') || 0;
+            const syncTimeMs = storeData.ultima_actualizacion ? (new Date(storeData.ultima_actualizacion).getTime() || 0) : 0;
+            const confirmedTs = ackTs > 0 ? ackTs : syncTimeMs;
+            const ajRem = rpcRes.ajustes_remotos || {};
+            const pendingOps = Array.isArray(ajRem.stock_ops)
+              ? ajRem.stock_ops
+                  .filter(op => op && (parseInt(op.timestamp || '0') || 0) > confirmedTs)
+                  .sort((a, b) => (parseInt(a.timestamp || '0') || 0) - (parseInt(b.timestamp || '0') || 0))
+              : [];
+
             storeData.stock_productos = prodsCat.map(p => {
+              const byId = (p.id !== undefined && p.id !== null) ? stockRealById[String(p.id)] : undefined;
               const normName = (p.nombre || '').toLowerCase().trim();
-              const realStock = stockRealMap[normName];
+              const realStock = byId !== undefined ? byId : stockRealByName[normName];
+              let stockCalc = (realStock !== undefined && realStock !== null) ? realStock : (p.stock || 0);
+              if (pendingOps.length > 0) {
+                pendingOps.forEach(op => {
+                  const matchId = op.id && String(op.id) === String(p.id);
+                  const matchName = op.nombre && op.nombre.toLowerCase().trim() === normName;
+                  if (matchId || matchName) {
+                    const cant = parseInt(op.cantidad) || 0;
+                    if (op.tipo === 'entrada') stockCalc = Math.max(0, stockCalc + cant);
+                    else if (op.tipo === 'salida') stockCalc = Math.max(0, stockCalc - cant);
+                    else if (op.tipo === 'fijar' && op.nuevoStock !== undefined && op.nuevoStock !== null) stockCalc = Math.max(0, parseInt(op.nuevoStock) || 0);
+                  }
+                });
+              }
               return {
                 ...p,
-                stock: (realStock !== undefined && realStock !== null) ? realStock : (p.stock || 0)
+                stock: stockCalc
               };
             });
           }

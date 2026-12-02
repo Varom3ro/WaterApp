@@ -8,7 +8,14 @@ import { openModal, closeModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { syncToCloud } from '../cloud-sync.js';
 
+let invRemoteSyncAbortCtrl = null;
+
 export function renderInventario(container) {
+  if (invRemoteSyncAbortCtrl) {
+    invRemoteSyncAbortCtrl.abort();
+  }
+  invRemoteSyncAbortCtrl = new AbortController();
+  const invSignal = invRemoteSyncAbortCtrl.signal;
   const isOp = store.isOperario();
   const inventario = store.getInventarioActual();
   const cisternas = store.getAll('cisternas').sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
@@ -288,6 +295,15 @@ export function renderInventario(container) {
   container.querySelectorAll('.btn-delete-merma').forEach(btn => {
     btn.addEventListener('click', () => deleteMerma(btn.dataset.id, container));
   });
+
+  // Re-renderizar en caliente cuando llegan cambios desde el Visor Supervisor (sin interrumpir modales abiertos)
+  window.addEventListener('stock-remoto-actualizado', () => {
+    const hash = window.location.hash || '';
+    const hasOpenModal = !!document.querySelector('.modal-overlay');
+    if (hash.includes('inventario') && document.body.contains(container) && !hasOpenModal) {
+      renderInventario(container);
+    }
+  }, { signal: invSignal });
 }
 
 function openAjustarStockModal(selectedId = null, container = null) {
@@ -401,6 +417,9 @@ function openAjustarStockModal(selectedId = null, container = null) {
 
       allTipos[idx].stock = nuevoStock;
       store.setConfig('tiposBotellon', allTipos);
+      if (typeof window !== 'undefined' && window.Licencia && typeof window.Licencia.sincronizarCatalogoLocalHaciaNube === 'function') {
+        window.Licencia.sincronizarCatalogoLocalHaciaNube(allTipos);
+      }
       syncToCloud();
 
       closeModal();

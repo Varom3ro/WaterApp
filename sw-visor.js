@@ -2,7 +2,7 @@
 // WaterApp - Service Worker Visor Ejecutivo Móvil
 // ============================================
 
-const CACHE_NAME = 'waterapp-visor-v1.0.33';
+const CACHE_NAME = 'waterapp-visor-v1.0.34';
 
 const ASSETS_TO_CACHE = [
   './visor.html',

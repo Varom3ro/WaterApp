@@ -482,6 +482,7 @@ async function _executeSyncToCloud(isManual = false) {
 
     // Stock de productos físicos
     const prodsFisicos = tipos.filter(t => t.categoria === 'producto').map(p => ({
+      id: p.id,
       nombre: p.nombre,
       stock: p.stock !== undefined ? p.stock : 0,
       precio: p.precio || 0
@@ -720,6 +721,9 @@ async function _executeSyncToCloud(isManual = false) {
         desglose_metodos: desgloseMetodos,
         cierre: cierreHoyInfo,
         rol_activo: (typeof store.getUserRole === 'function') ? store.getUserRole() : (sessionStorage.getItem('userRole') || 'operario'),
+        ack_catalogo_ts: parseInt(localStorage.getItem('ultimo_catalogo_remoto_ts') || '0') || 0,
+        ack_stock_ts: parseInt(localStorage.getItem('ultimo_ajuste_stock_aplicado') || '0') || 0,
+        ack_tanque_ts: parseInt(localStorage.getItem('ultimo_ajuste_tanque_aplicado') || '0') || 0,
         semana: {
           totalUSD: totalSemanaUSD,
           cantidadVentas: ventasSemana.length,

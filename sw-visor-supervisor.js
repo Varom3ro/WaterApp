@@ -2,7 +2,7 @@
 // WaterApp - Service Worker Visor Supervisor Móvil
 // ============================================
 
-const CACHE_NAME = 'waterapp-visor-sup-v1.0.20';
+const CACHE_NAME = 'waterapp-visor-sup-v1.0.21';
 
 const ASSETS_TO_CACHE = [
   './visor-supervisor.html',

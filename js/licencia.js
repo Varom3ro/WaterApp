@@ -165,58 +165,82 @@ export const Licencia = {
       user.catalogo_inicial = nuevoCatalogo;
       localStorage.setItem('licencia_usuario', JSON.stringify(user));
 
-      await this._callRpc('rpc_pos_sync_catalogo', {
+      const res = await this._callRpc('rpc_pos_sync_catalogo', {
         p_email: user.email,
         p_device_id: this.getDeviceId(),
         p_catalogo: nuevoCatalogo
       });
+      if (res && res.server_ts) {
+        localStorage.setItem('ultimo_catalogo_remoto_ts', String(res.server_ts));
+      }
       console.log('[Licencia] ✅ Catálogo local sincronizado con Supabase');
     } catch (e) {
       console.warn('[Licencia] Error al sincronizar catálogo local con Supabase:', e);
     }
   },
 
-  aplicarCatalogoRemotoSiExiste(storeInstance = null) {
+  aplicarCatalogoRemotoSiExiste(storeInstance = null, remoteCatalogoOverride = null, remoteCatalogoTs = 0) {
     const licenciaLocal = localStorage.getItem('licencia_usuario');
-    if (!licenciaLocal) return;
+    if (!licenciaLocal) return false;
+    let catalogoCambio = false;
     try {
       const user = JSON.parse(licenciaLocal);
-      const s = storeInstance || (window.__app_store || null);
+      const s = storeInstance || (typeof store !== 'undefined' ? store : window.__app_store || null);
+      const remoteCatalogo = Array.isArray(remoteCatalogoOverride) ? remoteCatalogoOverride : user.catalogo_inicial;
 
-      // Inyección automática de Catálogo Remoto (Preservando Stock Físico Local)
-      if (user.catalogo_inicial && Array.isArray(user.catalogo_inicial) && user.catalogo_inicial.length > 0) {
+      // Inyección automática de Catálogo Remoto (Preservando Stock Físico Local de ítems existentes)
+      if (Array.isArray(remoteCatalogo) && remoteCatalogo.length > 0) {
         const versionAplicada = localStorage.getItem('catalogo_remoto_aplicado');
-        const hashActual = JSON.stringify(user.catalogo_inicial);
-        if (versionAplicada !== hashActual) {
+        const localCatTs = parseInt(localStorage.getItem('ultimo_catalogo_remoto_ts') || '0') || 0;
+        const hashActual = JSON.stringify(remoteCatalogo);
+        const hayNuevaVersionPorTs = remoteCatalogoTs > 0 && remoteCatalogoTs > localCatTs;
+        if (versionAplicada !== hashActual || hayNuevaVersionPorTs) {
           if (s) {
-            // Mapear stock local actual para no borrar las existencias de la tienda
             const currentTipos = s.getConfig('tiposBotellon') || [];
-            const stockMap = {};
+            const stockById = {};
+            const stockByName = {};
             currentTipos.forEach(it => {
-              if (it && it.id !== undefined && it.stock !== undefined && it.stock !== null) {
-                stockMap[String(it.id)] = it.stock;
+              if (!it || it.stock === undefined || it.stock === null) return;
+              const stockNum = parseInt(it.stock);
+              if (isNaN(stockNum)) return;
+              if (it.id !== undefined && it.id !== null && it.id !== '') {
+                stockById[String(it.id)] = stockNum;
               }
-              if (it && it.nombre && it.stock !== undefined && it.stock !== null) {
-                stockMap[it.nombre.toLowerCase().trim()] = it.stock;
+              if (it.nombre) {
+                stockByName[it.nombre.toLowerCase().trim()] = stockNum;
               }
             });
 
-            const merged = user.catalogo_inicial.map(rem => {
-              const byId = stockMap[String(rem.id)];
-              const byName = stockMap[(rem.nombre || '').toLowerCase().trim()];
+            const merged = remoteCatalogo.map(rem => {
+              const byId = (rem.id !== undefined && rem.id !== null) ? stockById[String(rem.id)] : undefined;
+              const byName = stockByName[(rem.nombre || '').toLowerCase().trim()];
               const localStock = byId !== undefined ? byId : byName;
+              const esProducto = rem.categoria === 'producto';
               return {
                 ...rem,
-                // Si la tienda local tiene existencias físicas registradas, preservarlas
-                stock: (localStock !== undefined && localStock !== null && localStock > 0)
-                  ? localStock
-                  : (parseInt(rem.stock) || 0)
+                // Si el producto ya existe localmente, preservar su stock real (incluso si es 0);
+                // si es un producto nuevo recién creado en el visor, conservar el stock inicial remoto.
+                stock: esProducto
+                  ? ((localStock !== undefined && localStock !== null) ? localStock : (parseInt(rem.stock) || 0))
+                  : 0
               };
             });
 
-            s.setConfig('tiposBotellon', merged);
+            const prevSuppress = s._suppressCloudSync;
+            s._suppressCloudSync = true;
+            try {
+              s.setConfig('tiposBotellon', merged);
+            } finally {
+              s._suppressCloudSync = prevSuppress;
+            }
             localStorage.setItem('catalogo_remoto_aplicado', hashActual);
-            console.log('[Licencia] Catálogo remoto inyectado preservando stock local');
+            if (remoteCatalogoTs > 0) {
+              localStorage.setItem('ultimo_catalogo_remoto_ts', String(remoteCatalogoTs));
+            }
+            user.catalogo_inicial = remoteCatalogo;
+            localStorage.setItem('licencia_usuario', JSON.stringify(user));
+            catalogoCambio = true;
+            console.log('[Licencia] Catálogo remoto sincronizado preservando stock local de existentes');
           }
         }
       }
@@ -306,12 +330,16 @@ export const Licencia = {
       if (ajustesRemotos) {
         this.aplicarAjustesRemotosEnMemoria(ajustesRemotos, s);
       }
+      if (catalogoCambio && !remoteCatalogoOverride && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('stock-remoto-actualizado'));
+      }
     } catch (e) {
       console.warn('[Licencia] Error al aplicar catálogo/logo remoto:', e);
     }
+    return catalogoCambio;
   },
 
-  aplicarAjustesRemotosEnMemoria(ajustesRemotos, storeInstance = null) {
+  aplicarAjustesRemotosEnMemoria(ajustesRemotos, storeInstance = null, remoteCatalogo = null) {
     if (!ajustesRemotos || typeof ajustesRemotos !== 'object') return false;
     const s = storeInstance || (typeof store !== 'undefined' ? store : window.__app_store);
     if (!s) return false;
@@ -324,6 +352,15 @@ export const Licencia = {
     s._suppressCloudSync = true;
 
     try {
+      // 0. Sincronización en caliente de Catálogo (creación, edición o eliminación desde Supervisor)
+      if (Array.isArray(remoteCatalogo) && remoteCatalogo.length > 0) {
+        const catTs = parseInt(ajustesRemotos.catalogo_ts || '0') || 0;
+        const catCambio = this.aplicarCatalogoRemotoSiExiste(s, remoteCatalogo, catTs);
+        if (catCambio) {
+          huboCambios = true;
+        }
+      }
+
       // 1. Tanque de agua (con timestamp independiente por sección)
       if (ajustesRemotos.tanque && typeof ajustesRemotos.tanque === 'object') {
         const tanqueTs = parseInt(ajustesRemotos.tanque.timestamp || '0') || legacyTopTs;
@@ -339,20 +376,90 @@ export const Licencia = {
         }
       }
 
-      // 2. Stock físico de productos (con timestamp independiente por sección)
-      if (ajustesRemotos.stock && typeof ajustesRemotos.stock === 'object') {
+      // 2. Stock físico de productos (cola atómica stock_ops + respaldo legado)
+      const localStockTs = parseInt(localStorage.getItem('ultimo_ajuste_stock_aplicado') || '0') || legacyLocalTs;
+      const stockOps = Array.isArray(ajustesRemotos.stock_ops) ? ajustesRemotos.stock_ops : [];
+      if (stockOps.length > 0) {
+        let appliedOpIds = [];
+        try {
+          appliedOpIds = JSON.parse(localStorage.getItem('applied_stock_op_ids') || '[]');
+          if (!Array.isArray(appliedOpIds)) appliedOpIds = [];
+        } catch (e) {
+          appliedOpIds = [];
+        }
+        const appliedSet = new Set(appliedOpIds);
+        const pendientes = stockOps
+          .filter(op => op && op.op_id && (parseInt(op.timestamp || '0') || 0) > localStockTs && !appliedSet.has(op.op_id))
+          .sort((a, b) => (parseInt(a.timestamp || '0') || 0) - (parseInt(b.timestamp || '0') || 0));
+
+        if (pendientes.length > 0) {
+          const currentTipos = s.getConfig('tiposBotellon') || [];
+          let modificado = false;
+          let maxProcessedTs = localStockTs;
+
+          pendientes.forEach(op => {
+            const opTs = parseInt(op.timestamp || '0') || 0;
+            const normTarget = (op.nombre || '').toLowerCase().trim();
+            const idx = currentTipos.findIndex(item =>
+              item && item.categoria === 'producto' && (
+                (op.id && String(item.id) === String(op.id)) ||
+                (normTarget && (item.nombre || '').toLowerCase().trim() === normTarget)
+              )
+            );
+
+            if (idx === -1) {
+              // No marcar como aplicado si el producto aún no llegó al catálogo local
+              return;
+            }
+
+            const stockActual = parseInt(currentTipos[idx].stock) || 0;
+            let siguienteStock = stockActual;
+            const cant = parseInt(op.cantidad) || 0;
+            if (op.tipo === 'entrada') {
+              siguienteStock = Math.max(0, stockActual + cant);
+            } else if (op.tipo === 'salida') {
+              siguienteStock = Math.max(0, stockActual - cant);
+            } else if (op.tipo === 'fijar' && op.nuevoStock !== undefined && op.nuevoStock !== null) {
+              siguienteStock = Math.max(0, parseInt(op.nuevoStock) || 0);
+            }
+
+            if (currentTipos[idx].stock !== siguienteStock) {
+              console.log(`[Licencia] 📦 Operación atómica (${op.tipo}) aplicada a ${currentTipos[idx].nombre}: ${stockActual} -> ${siguienteStock}`);
+              currentTipos[idx] = { ...currentTipos[idx], stock: siguienteStock };
+              modificado = true;
+            }
+
+            appliedSet.add(op.op_id);
+            appliedOpIds.push(op.op_id);
+            if (opTs > maxProcessedTs) maxProcessedTs = opTs;
+          });
+
+          if (modificado) {
+            s.setConfig('tiposBotellon', currentTipos);
+            huboCambios = true;
+          }
+          if (appliedOpIds.length > 0) {
+            localStorage.setItem('applied_stock_op_ids', JSON.stringify(appliedOpIds.slice(-80)));
+          }
+          if (maxProcessedTs > localStockTs) {
+            localStorage.setItem('ultimo_ajuste_stock_aplicado', String(maxProcessedTs));
+          }
+        }
+      } else if (ajustesRemotos.stock && typeof ajustesRemotos.stock === 'object') {
         const stockTs = parseInt(ajustesRemotos.stock.timestamp || '0') || legacyTopTs;
-        const localStockTs = parseInt(localStorage.getItem('ultimo_ajuste_stock_aplicado') || '0') || legacyLocalTs;
         if (stockTs > localStockTs) {
           const remoteStocks = ajustesRemotos.stock.stocks || {};
           const currentTipos = s.getConfig('tiposBotellon') || [];
           let modificado = false;
+          let faltantes = 0;
 
           const updatedTipos = currentTipos.map(item => {
             if (item.categoria === 'producto') {
+              const byId = (item.id && remoteStocks[String(item.id)] !== undefined) ? remoteStocks[String(item.id)] : undefined;
               const norm = (item.nombre || '').toLowerCase().trim();
-              if (remoteStocks[norm] !== undefined) {
-                const nuevoVal = parseInt(remoteStocks[norm]);
+              const rawVal = byId !== undefined ? byId : remoteStocks[norm];
+              if (rawVal !== undefined) {
+                const nuevoVal = parseInt(rawVal);
                 if (!isNaN(nuevoVal) && item.stock !== nuevoVal) {
                   console.log(`[Licencia] 📦 Ajuste remoto de stock aplicado a ${item.nombre}: ${item.stock} -> ${nuevoVal}`);
                   modificado = true;
@@ -363,11 +470,20 @@ export const Licencia = {
             return item;
           });
 
+          Object.keys(remoteStocks).forEach(k => {
+            const existe = currentTipos.some(item =>
+              item.categoria === 'producto' && (String(item.id) === String(k) || (item.nombre || '').toLowerCase().trim() === k)
+            );
+            if (!existe) faltantes++;
+          });
+
           if (modificado) {
             s.setConfig('tiposBotellon', updatedTipos);
             huboCambios = true;
           }
-          localStorage.setItem('ultimo_ajuste_stock_aplicado', String(stockTs));
+          if (modificado || faltantes === 0) {
+            localStorage.setItem('ultimo_ajuste_stock_aplicado', String(stockTs));
+          }
         }
       }
 
@@ -413,8 +529,12 @@ export const Licencia = {
       });
       if (!rpcRes || !rpcRes.ok) return false;
 
-      if (rpcRes.ajustes_remotos) {
-        return this.aplicarAjustesRemotosEnMemoria(rpcRes.ajustes_remotos, storeInstance);
+      if (rpcRes.ajustes_remotos || Array.isArray(rpcRes.catalogo_inicial)) {
+        return this.aplicarAjustesRemotosEnMemoria(
+          rpcRes.ajustes_remotos || {},
+          storeInstance,
+          Array.isArray(rpcRes.catalogo_inicial) ? rpcRes.catalogo_inicial : null
+        );
       }
     } catch (e) {
       console.warn('[Licencia] Error verificando ajustes remotos en caliente:', e);

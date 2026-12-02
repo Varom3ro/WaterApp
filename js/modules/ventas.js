@@ -3350,6 +3350,19 @@ export function renderNuevaVentaForm(container) {
   // Render inicial de fichas POS
   renderPosFichas();
 
+  // Escuchar actualizaciones remotas en caliente (catálogo, stock y nivel de tanque desde Supervisor)
+  window.addEventListener('stock-remoto-actualizado', () => {
+    if (document.body.contains(modal)) {
+      renderPosFichas();
+      if (typeof actualizarBadgeTanquePV === 'function') {
+        actualizarBadgeTanquePV();
+      }
+      if (typeof actualizarBadgesFichas === 'function') {
+        actualizarBadgesFichas();
+      }
+    }
+  }, { signal: posSignal });
+
   function actualizarPagosAutom(totalUSD, totalBs) {
     const pagosMontoInputs = modal.querySelectorAll('.pago-monto');
     if (pagosMontoInputs.length === 1) {

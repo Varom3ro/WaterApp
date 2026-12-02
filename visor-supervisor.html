@@ -1112,7 +1112,7 @@
     </div>
     <form id="form-cisterna">
       <label class="form-label" style="color: #475569;">Litros Recibidos de la Cisterna *</label>
-      <input type="number" id="input-cisterna-litros" class="input-neu" placeholder="Ej: 10000" min="500" step="100" required />
+      <input type="number" id="input-cisterna-litros" class="input-neu" placeholder="Ej: 10000" min="1" step="1" required />
 
       <label class="form-label" style="color: #475569;">Nota / Proveedor (Opcional)</label>
       <input type="text" id="input-cisterna-nota" class="input-neu" placeholder="Ej: Cisterna Hidrocapital / Camión #4" />
@@ -1263,7 +1263,10 @@
     <form id="form-ajuste-stock">
       <input type="hidden" id="ajuste-stock-prod-id" />
 
-      <div style="font-size: 0.95rem; font-weight: 800; color: #0F172A; margin-bottom: 8px;" id="lbl-ajuste-prod-nombre">
+      <label class="form-label" style="color: #475569;">Producto Físico *</label>
+      <select id="select-ajuste-producto" class="select-neu"></select>
+
+      <div style="font-size: 0.9rem; font-weight: 800; color: #0F172A; margin-bottom: 8px;" id="lbl-ajuste-prod-nombre">
         Producto
       </div>
 
@@ -1283,7 +1286,7 @@
 
       <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px;">
         <button type="button" class="btn-action-neu" onclick="cerrarModales()">Cancelar</button>
-        <button type="submit" class="btn-action-neu primary">💾 Guardar Stock</button>
+        <button type="submit" id="btn-guardar-ajuste-stock" class="btn-action-neu primary">💾 Guardar Stock</button>
       </div>
     </form>
   </div>
@@ -1378,11 +1381,17 @@
   let cacheGlobalTiendas = {};
   let currentCatalogo = [];
   let autoRefreshInterval = null;
+  let supSavingInProgress = false;
+
+  function hayModalAbiertoSup() {
+    return Array.from(document.querySelectorAll('.modal-overlay')).some(m => m.style.display && m.style.display !== 'none');
+  }
 
   function iniciarAutoRefreshSupervisor() {
     if (autoRefreshInterval) clearInterval(autoRefreshInterval);
     const ms = (typeof document !== 'undefined' && document.hidden) ? 60000 : 20000;
     autoRefreshInterval = setInterval(() => {
+      if (supSavingInProgress || hayModalAbiertoSup()) return;
       cargarDatosEnVivoSupervisor();
     }, ms);
   }
@@ -1399,8 +1408,10 @@
       if (document.hidden) {
         if (autoRefreshInterval) iniciarAutoRefreshSupervisor();
       } else {
-        if (supAuthToken && document.getElementById('supervisor-app')?.style.display !== 'none') {
-          cargarDatosEnVivoSupervisor();
+        if (supAuthToken && document.getElementById('main-app')?.style.display !== 'none') {
+          if (!supSavingInProgress && !hayModalAbiertoSup()) {
+            cargarDatosEnVivoSupervisor();
+          }
           iniciarAutoRefreshSupervisor();
         }
       }
@@ -1657,29 +1668,74 @@
         return;
       }
 
-      let liveStockMap = {};
+      let liveStockById = {};
+      let liveStockByName = {};
+      let confirmedStockTs = 0;
       if (rpcRes.sync) {
         const storeData = rpcRes.sync;
         cacheGlobalTiendas[currentStoreEmail] = storeData;
         renderizarDatosOperativos(storeData);
+        const ackTs = parseInt(storeData.resumen_hoy?.ack_stock_ts || '0') || 0;
+        const syncTimeMs = storeData.ultima_actualizacion ? (new Date(storeData.ultima_actualizacion).getTime() || 0) : 0;
+        confirmedStockTs = ackTs > 0 ? ackTs : syncTimeMs;
         if (Array.isArray(storeData.stock_productos)) {
           storeData.stock_productos.forEach(sp => {
-            if (sp && sp.nombre) {
-              liveStockMap[sp.nombre.toLowerCase().trim()] = parseInt(sp.stock) || 0;
+            if (!sp) return;
+            const st = parseInt(sp.stock) || 0;
+            if (sp.id !== undefined && sp.id !== null && sp.id !== '') {
+              liveStockById[String(sp.id)] = st;
+            }
+            if (sp.nombre) {
+              liveStockByName[sp.nombre.toLowerCase().trim()] = st;
             }
           });
         }
       }
 
       if (Array.isArray(rpcRes.catalogo_inicial)) {
-        // 🛡️ Fusionar con el stock en tiempo real reportado por el punto de venta en tienda_sync_cloud
+        const ajRem = rpcRes.ajustes_remotos || {};
+        const pendingOps = Array.isArray(ajRem.stock_ops)
+          ? ajRem.stock_ops
+              .filter(op => op && (parseInt(op.timestamp || '0') || 0) > confirmedStockTs)
+              .sort((a, b) => (parseInt(a.timestamp || '0') || 0) - (parseInt(b.timestamp || '0') || 0))
+          : [];
+        const legacyStocks = (pendingOps.length === 0 && ajRem.stock && (parseInt(ajRem.stock.timestamp || '0') || 0) > confirmedStockTs)
+          ? (ajRem.stock.stocks || {})
+          : {};
+
+        // 🛡️ Fusionar stock reportado por POS (por ID y respaldo por nombre) + ajustes pendientes sin confirmar
         currentCatalogo = rpcRes.catalogo_inicial.map(item => {
           if (item.categoria === 'producto') {
+            const byId = (item.id !== undefined && item.id !== null) ? liveStockById[String(item.id)] : undefined;
             const norm = (item.nombre || '').toLowerCase().trim();
-            const realStock = liveStockMap[norm];
+            const realStock = byId !== undefined ? byId : liveStockByName[norm];
+            let stockCalc = (realStock !== undefined && realStock !== null) ? realStock : (parseInt(item.stock) || 0);
+            let pendienteSync = false;
+
+            if (pendingOps.length > 0) {
+              pendingOps.forEach(op => {
+                const matchById = op.id && String(op.id) === String(item.id);
+                const matchByName = op.nombre && op.nombre.toLowerCase().trim() === norm;
+                if (matchById || matchByName) {
+                  pendienteSync = true;
+                  const cant = parseInt(op.cantidad) || 0;
+                  if (op.tipo === 'entrada') stockCalc = Math.max(0, stockCalc + cant);
+                  else if (op.tipo === 'salida') stockCalc = Math.max(0, stockCalc - cant);
+                  else if (op.tipo === 'fijar' && op.nuevoStock !== undefined && op.nuevoStock !== null) stockCalc = Math.max(0, parseInt(op.nuevoStock) || 0);
+                }
+              });
+            } else if (legacyStocks) {
+              const legVal = (item.id && legacyStocks[String(item.id)] !== undefined) ? legacyStocks[String(item.id)] : legacyStocks[norm];
+              if (legVal !== undefined && legVal !== null && !isNaN(parseInt(legVal))) {
+                stockCalc = parseInt(legVal);
+                pendienteSync = true;
+              }
+            }
+
             return {
               ...item,
-              stock: (realStock !== undefined && realStock !== null) ? realStock : (parseInt(item.stock) || 0)
+              stock: stockCalc,
+              _pendienteSync: pendienteSync
             };
           }
           return item;
@@ -1853,15 +1909,16 @@
             <div class="prod-stock-name">${escapeHtml(p.nombre)}</div>
             <div class="prod-stock-sub">
               <span class="prod-stock-badge ${badgeClass}">${badgeText}</span>
+              ${p._pendienteSync ? `<span style="background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE; font-size:0.65rem; font-weight:700; padding:1px 6px; border-radius:8px;" title="Esperando confirmación de caja">⏳ Sync</span>` : ''}
               <span>· Precio: $${(parseFloat(p.precio) || 0).toFixed(2)}</span>
             </div>
           </div>
           <div style="display: flex; align-items: center;">
             <div class="prod-stock-val">${stock}</div>
             <div class="prod-stock-btns">
-              <button type="button" class="btn-mini-stock" title="Entrada (+)" onclick="abrirAjusteStockDirecto('${p.id}', 'entrada')">➕</button>
-              <button type="button" class="btn-mini-stock" title="Fijar (=)" onclick="abrirAjusteStockDirecto('${p.id}', 'fijar')">✏️</button>
-              <button type="button" class="btn-mini-stock" title="Salida (-)" onclick="abrirAjusteStockDirecto('${p.id}', 'salida')">➖</button>
+              <button type="button" class="btn-mini-stock" title="Entrada (+)" onclick="abrirAjusteStockDirecto('${escapeHtml(p.id)}', 'entrada')">➕</button>
+              <button type="button" class="btn-mini-stock" title="Fijar (=)" onclick="abrirAjusteStockDirecto('${escapeHtml(p.id)}', 'fijar')">✏️</button>
+              <button type="button" class="btn-mini-stock" title="Salida (-)" onclick="abrirAjusteStockDirecto('${escapeHtml(p.id)}', 'salida')">➖</button>
             </div>
           </div>
         </div>
@@ -1944,8 +2001,8 @@
               ${monedaSimbolo} ${precio.toFixed(2)}
             </div>
             <div style="display: flex; gap: 4px;">
-              <button type="button" class="btn-mini-stock" onclick="abrirEditarCatalogo('${item.id}')" title="Editar">✏️</button>
-              <button type="button" class="btn-mini-stock" style="color: #EF4444;" onclick="eliminarItemCatalogo('${item.id}')" title="Eliminar">🗑️</button>
+              <button type="button" class="btn-mini-stock" onclick="abrirEditarCatalogo('${escapeHtml(item.id)}')" title="Editar">✏️</button>
+              <button type="button" class="btn-mini-stock" style="color: #EF4444;" onclick="eliminarItemCatalogo('${escapeHtml(item.id)}')" title="Eliminar">🗑️</button>
             </div>
           </div>
         </div>
@@ -2001,7 +2058,8 @@
       `;
     }).join('');
 
-    if (typeof cargarYRenderizarMetasSup === 'function') {
+    const tabSedesActivo = document.getElementById('tab-sedes')?.classList.contains('active');
+    if (typeof cargarYRenderizarMetasSup === 'function' && (tabSedesActivo || metasRefillSupCache === null)) {
       await cargarYRenderizarMetasSup();
     }
   }
@@ -2024,6 +2082,7 @@
 
   document.getElementById('form-calibrar-tanque').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (supSavingInProgress) return;
     const litros = parseInt(document.getElementById('input-calibrar-litros').value);
     const cap = parseInt(document.getElementById('input-calibrar-capacidad').value);
 
@@ -2033,6 +2092,10 @@
     }
 
     const pct = Math.min(100, Math.round((litros / cap) * 100));
+    const btn = e.target.querySelector('button[type="submit"]');
+    const txtOrig = btn ? btn.textContent : '💾 Guardar Nivel';
+    supSavingInProgress = true;
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Guardando...'; }
 
     // Actualizar Supabase
     try {
@@ -2042,6 +2105,9 @@
       alert('✅ Nivel de tanque calibrado con éxito.');
     } catch (err) {
       alert('❌ No se pudo guardar en la nube. Verifica tu conexión.');
+    } finally {
+      supSavingInProgress = false;
+      if (btn) { btn.disabled = false; btn.textContent = txtOrig; }
     }
   });
 
@@ -2054,6 +2120,7 @@
 
   document.getElementById('form-cisterna').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (supSavingInProgress) return;
     const litrosCisterna = parseInt(document.getElementById('input-cisterna-litros').value);
     const nota = document.getElementById('input-cisterna-nota').value.trim();
 
@@ -2067,6 +2134,10 @@
     const cap = parseInt(cached?.nivel_tanque?.capacidadTanque) || 30000;
     const nuevoLitros = Math.min(cap, prevLitros + litrosCisterna);
     const pct = Math.min(100, Math.round((nuevoLitros / cap) * 100));
+    const btn = e.target.querySelector('button[type="submit"]');
+    const txtOrig = btn ? btn.textContent : '➕ Ingresar Agua';
+    supSavingInProgress = true;
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Guardando...'; }
 
     try {
       await aplicarAjusteTanqueRemoto(nuevoLitros, cap, pct, `Cisterna +${litrosCisterna}L (${nota})`);
@@ -2075,6 +2146,9 @@
       alert(`✅ Cisterna de ${formatNumber(litrosCisterna)}L registrada con éxito.`);
     } catch (err) {
       alert('❌ No se pudo guardar en la nube. Verifica tu conexión.');
+    } finally {
+      supSavingInProgress = false;
+      if (btn) { btn.disabled = false; btn.textContent = txtOrig; }
     }
   });
 
@@ -2086,6 +2160,7 @@
 
   document.getElementById('form-merma').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (supSavingInProgress) return;
     const litrosMerma = parseInt(document.getElementById('input-merma-litros').value);
     const motivo = document.getElementById('select-merma-motivo').value;
 
@@ -2099,6 +2174,10 @@
     const cap = parseInt(cached?.nivel_tanque?.capacidadTanque) || 30000;
     const nuevoLitros = Math.max(0, prevLitros - litrosMerma);
     const pct = Math.min(100, Math.round((nuevoLitros / cap) * 100));
+    const btn = e.target.querySelector('button[type="submit"]');
+    const txtOrig = btn ? btn.textContent : 'Restar Litros';
+    supSavingInProgress = true;
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Guardando...'; }
 
     try {
       await aplicarAjusteTanqueRemoto(nuevoLitros, cap, pct, `Merma -${litrosMerma}L (${motivo})`);
@@ -2107,6 +2186,9 @@
       alert(`✅ Merma de ${litrosMerma}L registrada.`);
     } catch (err) {
       alert('❌ No se pudo guardar en la nube. Verifica tu conexión.');
+    } finally {
+      supSavingInProgress = false;
+      if (btn) { btn.disabled = false; btn.textContent = txtOrig; }
     }
   });
 
@@ -2143,8 +2225,25 @@
   }
 
   // 4. Ajuste de Stock
+  function poblarSelectProductosAjuste(selectedId) {
+    const sel = document.getElementById('select-ajuste-producto');
+    if (!sel) return null;
+    const fisicos = currentCatalogo
+      .filter(p => p.categoria === 'producto')
+      .sort(compararNombreEs);
+    if (fisicos.length === 0) {
+      sel.innerHTML = '';
+      return null;
+    }
+    const target = fisicos.find(p => String(p.id) === String(selectedId)) || fisicos[0];
+    sel.innerHTML = fisicos.map(p =>
+      `<option value="${escapeHtml(p.id)}" ${String(p.id) === String(target.id) ? 'selected' : ''}>📦 ${escapeHtml(p.nombre)} (Stock: ${parseInt(p.stock) || 0} un.)</option>`
+    ).join('');
+    return target;
+  }
+
   window.abrirAjusteStockDirecto = function(prodId, tipoMov) {
-    const prod = currentCatalogo.find(p => p.id === prodId);
+    const prod = poblarSelectProductosAjuste(prodId);
     if (!prod) return;
 
     document.getElementById('ajuste-stock-prod-id').value = prod.id;
@@ -2159,7 +2258,7 @@
   };
 
   document.getElementById('btn-nuevo-ajuste-stock').addEventListener('click', () => {
-    const fisicos = currentCatalogo.filter(p => p.categoria === 'producto');
+    const fisicos = currentCatalogo.filter(p => p.categoria === 'producto').sort(compararNombreEs);
     if (fisicos.length === 0) {
       alert('No hay productos físicos registrados aún.');
       return;
@@ -2167,10 +2266,28 @@
     abrirAjusteStockDirecto(fisicos[0].id, 'entrada');
   });
 
+  document.getElementById('select-ajuste-producto')?.addEventListener('change', (e) => {
+    const nuevoId = e.target.value;
+    const prod = currentCatalogo.find(p => String(p.id) === String(nuevoId));
+    if (!prod) return;
+    document.getElementById('ajuste-stock-prod-id').value = prod.id;
+    document.getElementById('lbl-ajuste-prod-nombre').textContent = `📦 ${prod.nombre} (Stock actual: ${prod.stock || 0} un.)`;
+    const mov = document.getElementById('select-ajuste-tipo').value;
+    if (mov === 'fijar') {
+      document.getElementById('input-ajuste-cant').value = prod.stock || 0;
+    }
+    recalcularStockModal();
+  });
+
   function recalcularStockModal() {
-    const prodId = document.getElementById('ajuste-stock-prod-id').value;
-    const prod = currentCatalogo.find(p => p.id === prodId);
+    const selProd = document.getElementById('select-ajuste-producto');
+    const prodId = (selProd && selProd.value) ? selProd.value : document.getElementById('ajuste-stock-prod-id').value;
+    document.getElementById('ajuste-stock-prod-id').value = prodId;
+    const prod = currentCatalogo.find(p => String(p.id) === String(prodId));
     const stockActual = prod ? (parseInt(prod.stock) || 0) : 0;
+    if (prod) {
+      document.getElementById('lbl-ajuste-prod-nombre').textContent = `📦 ${prod.nombre} (Stock actual: ${stockActual} un.)`;
+    }
     const mov = document.getElementById('select-ajuste-tipo').value;
     const cant = parseInt(document.getElementById('input-ajuste-cant').value) || 0;
     const lbl = document.getElementById('lbl-ajuste-cant');
@@ -2178,13 +2295,13 @@
     let nuevo = stockActual;
     if (mov === 'entrada') {
       lbl.textContent = 'Cantidad de Unidades a Sumar *';
-      nuevo = stockActual + cant;
+      nuevo = stockActual + Math.max(0, cant);
     } else if (mov === 'fijar') {
       lbl.textContent = 'Nuevo Conteo Físico Exacto *';
-      nuevo = cant;
+      nuevo = Math.max(0, cant);
     } else if (mov === 'salida') {
       lbl.textContent = 'Cantidad de Unidades a Restar *';
-      nuevo = Math.max(0, stockActual - cant);
+      nuevo = Math.max(0, stockActual - Math.max(0, cant));
     }
 
     document.getElementById('txt-nuevo-stock-calc').textContent = `${nuevo} unidades`;
@@ -2195,29 +2312,58 @@
 
   document.getElementById('form-ajuste-stock').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const prodId = document.getElementById('ajuste-stock-prod-id').value;
-    const prod = currentCatalogo.find(p => p.id === prodId);
+    if (supSavingInProgress) return;
+
+    const selProd = document.getElementById('select-ajuste-producto');
+    const prodId = (selProd && selProd.value) ? selProd.value : document.getElementById('ajuste-stock-prod-id').value;
+    const prod = currentCatalogo.find(p => String(p.id) === String(prodId));
     if (!prod) return;
 
     const stockActual = parseInt(prod.stock) || 0;
     const mov = document.getElementById('select-ajuste-tipo').value;
-    const cant = parseInt(document.getElementById('input-ajuste-cant').value) || 0;
+    const cantRaw = document.getElementById('input-ajuste-cant').value;
+    const cant = parseInt(cantRaw);
+
+    if (isNaN(cant) || ((mov === 'entrada' || mov === 'salida') && cant <= 0) || (mov === 'fijar' && cant < 0)) {
+      alert(mov === 'fijar' ? 'Introduce una cantidad válida (0 o mayor).' : 'Introduce una cantidad válida mayor a 0.');
+      document.getElementById('input-ajuste-cant')?.focus();
+      return;
+    }
 
     let nuevoStock = stockActual;
     if (mov === 'entrada') nuevoStock = stockActual + cant;
     else if (mov === 'fijar') nuevoStock = cant;
     else if (mov === 'salida') nuevoStock = Math.max(0, stockActual - cant);
 
+    const stockOp = {
+      op_id: 'op_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7),
+      id: prod.id,
+      nombre: prod.nombre,
+      tipo: mov,
+      cantidad: cant,
+      nuevoStock
+    };
+
+    const btn = document.getElementById('btn-guardar-ajuste-stock');
+    const txtOrig = btn ? btn.textContent : '💾 Guardar Stock';
+    supSavingInProgress = true;
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Guardando...'; }
+
     prod.stock = nuevoStock;
+    prod._pendienteSync = true;
     try {
-      await guardarCatalogoEnSupabase(currentCatalogo, [currentStoreEmail], true);
+      await guardarCatalogoEnSupabase(currentCatalogo, [currentStoreEmail], true, prod, stockOp);
       cerrarModales();
       renderizarStockFisico(currentCatalogo);
       renderizarCatalogo(currentCatalogo);
       alert(`✅ Stock de ${prod.nombre} actualizado a ${nuevoStock} unidades.`);
     } catch (err) {
       prod.stock = stockActual;
+      prod._pendienteSync = false;
       alert('❌ No se pudo guardar en la nube. Verifica tu conexión.');
+    } finally {
+      supSavingInProgress = false;
+      if (btn) { btn.disabled = false; btn.textContent = txtOrig; }
     }
   });
 
@@ -2298,12 +2444,14 @@
   };
 
   window.eliminarItemCatalogo = async function(id) {
-    const item = currentCatalogo.find(x => x.id === id);
+    if (supSavingInProgress) return;
+    const item = currentCatalogo.find(x => String(x.id) === String(id));
     if (!item) return;
 
     if (confirm(`¿Estás seguro de eliminar "${item.nombre}"?`)) {
       const prevCatalogo = [...currentCatalogo];
-      currentCatalogo = currentCatalogo.filter(x => x.id !== id);
+      currentCatalogo = currentCatalogo.filter(x => String(x.id) !== String(id));
+      supSavingInProgress = true;
       try {
         await guardarCatalogoEnSupabase(currentCatalogo, [currentStoreEmail]);
         renderizarCatalogo(currentCatalogo);
@@ -2312,12 +2460,15 @@
       } catch (err) {
         currentCatalogo = prevCatalogo;
         alert('❌ No se pudo eliminar en la nube. Verifica tu conexión.');
+      } finally {
+        supSavingInProgress = false;
       }
     }
   };
 
   document.getElementById('form-item-catalogo').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (supSavingInProgress) return;
     const id = document.getElementById('cat-item-id').value;
     const categoria = document.getElementById('cat-item-categoria').value;
     const nombre = document.getElementById('cat-item-nombre').value.trim();
@@ -2329,7 +2480,7 @@
     const litros = categoria === 'relleno'
       ? rawLitrosRecarga
       : (incluyeAguaCortesia ? (rawLitrosCortesia > 0 ? rawLitrosCortesia : obtenerLitrosAguaProductoSup({ categoria: 'producto', nombre })) : 0);
-    const stock = categoria === 'producto' ? (parseInt(document.getElementById('cat-item-stock').value) || 0) : 0;
+    const stock = categoria === 'producto' ? Math.max(0, parseInt(document.getElementById('cat-item-stock').value) || 0) : 0;
     const moneda = document.getElementById('cat-item-moneda').value;
     const rawPrecio = String(document.getElementById('cat-item-precio').value || '').trim().replace(',', '.');
     const precio = parseFloat(rawPrecio);
@@ -2350,8 +2501,21 @@
       return;
     }
 
+    const normNombre = nombre.toLowerCase();
+    const duplicado = currentCatalogo.find(x =>
+      String(x.id) !== String(id) &&
+      (x.nombre || '').trim().toLowerCase() === normNombre
+    );
+    if (duplicado) {
+      alert(`Ya existe un ítem llamado "${duplicado.nombre}". Edítalo o usa un nombre distinto para evitar duplicados.`);
+      document.getElementById('cat-item-nombre')?.focus();
+      return;
+    }
+
     const isEdit = !!id;
     let itemId = id || ('item_' + Date.now().toString(36));
+    const prevCatalogo = currentCatalogo.map(x => ({ ...x }));
+    const itemPrevio = isEdit ? currentCatalogo.find(x => String(x.id) === String(id)) : null;
 
     const itemModificado = {
       id: itemId,
@@ -2364,8 +2528,24 @@
       incluyeAguaCortesia
     };
 
+    const stockCambioEnEdicion = isEdit && categoria === 'producto' && itemPrevio && (parseInt(itemPrevio.stock) || 0) !== stock;
+    const productoNuevoConStock = !isEdit && categoria === 'producto' && stock > 0;
+    const emitirAjusteStock = stockCambioEnEdicion || productoNuevoConStock;
+    const stockOpCatalogo = emitirAjusteStock ? {
+      op_id: 'op_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7),
+      id: itemId,
+      nombre,
+      tipo: 'fijar',
+      cantidad: stock,
+      nuevoStock: stock
+    } : null;
+
+    if (emitirAjusteStock) {
+      itemModificado._pendienteSync = true;
+    }
+
     if (isEdit) {
-      const idx = currentCatalogo.findIndex(x => x.id === id);
+      const idx = currentCatalogo.findIndex(x => String(x.id) === String(id));
       if (idx !== -1) {
         currentCatalogo[idx] = { ...currentCatalogo[idx], ...itemModificado };
       }
@@ -2381,21 +2561,28 @@
 
     const btnGuardar = document.getElementById('btn-guardar-item-catalogo');
     const txtOriginal = btnGuardar ? btnGuardar.textContent : '💾 Guardar Ítem';
+    supSavingInProgress = true;
     if (btnGuardar) {
       btnGuardar.disabled = true;
       btnGuardar.textContent = '⏳ Guardando...';
     }
 
     try {
-      await guardarCatalogoEnSupabase(currentCatalogo, sedesDestino, false, itemModificado);
+      const resGuardado = await guardarCatalogoEnSupabase(currentCatalogo, sedesDestino, emitirAjusteStock, itemModificado, stockOpCatalogo);
       cerrarModales();
       renderizarCatalogo(currentCatalogo);
       renderizarStockFisico(currentCatalogo);
-      alert(`✅ Ítem guardado correctamente${replicarGrupo ? ' en todas las sedes asignadas' : ''}.`);
+      if (resGuardado && Array.isArray(resGuardado.failedSedes) && resGuardado.failedSedes.length > 0) {
+        alert(`⚠️ Ítem guardado, pero falló la replicación en: ${resGuardado.failedSedes.join(', ')}`);
+      } else {
+        alert(`✅ Ítem guardado correctamente${replicarGrupo ? ' en todas las sedes asignadas' : ''}.`);
+      }
     } catch (err) {
+      currentCatalogo = prevCatalogo;
       console.error('Error al guardar ítem del catálogo:', err);
       alert('❌ Ocurrió un error al guardar el ítem. Verifica tu conexión e intenta nuevamente.');
     } finally {
+      supSavingInProgress = false;
       if (btnGuardar) {
         btnGuardar.disabled = false;
         btnGuardar.textContent = txtOriginal;
@@ -2403,22 +2590,48 @@
     }
   });
 
-  async function guardarCatalogoEnSupabase(nuevoCatalogo, listaSedes, esAjusteStock = false, itemModificado = null) {
+  async function guardarCatalogoEnSupabase(nuevoCatalogo, listaSedes, esAjusteStock = false, itemModificado = null, stockOp = null) {
+    const failedSedes = [];
+    // Limpiar flags internos de UI antes de persistir en Supabase
+    const limpiarCatalogoParaNube = (arr) => (arr || []).map(({ _pendienteSync, ...rest }) => rest);
+
     try {
       for (const sedeEmail of listaSedes) {
-        let catalogoParaSede = nuevoCatalogo;
+        let catalogoParaSede = limpiarCatalogoParaNube(nuevoCatalogo);
         let prodsFisicosParaSede = [];
+        let ajusteStockObj = null;
 
         if (sedeEmail === currentStoreEmail || listaSedes.length === 1) {
-          // Guardar directamente para la sede activa actual
-          catalogoParaSede = nuevoCatalogo;
           prodsFisicosParaSede = catalogoParaSede
             .filter(item => item.categoria === 'producto')
             .map(p => ({
+              id: p.id,
               nombre: p.nombre,
               stock: parseInt(p.stock) || 0,
               precio: parseFloat(p.precio) || 0
             }));
+
+          if (esAjusteStock && stockOp) {
+            const stockMapAjustes = {};
+            if (stockOp.id) stockMapAjustes[String(stockOp.id)] = stockOp.nuevoStock;
+            if (stockOp.nombre) stockMapAjustes[stockOp.nombre.toLowerCase().trim()] = stockOp.nuevoStock;
+            ajusteStockObj = {
+              stocks: stockMapAjustes,
+              op: stockOp,
+              supervisor: supervisorSession?.nombre || 'Supervisor',
+              timestamp: Date.now()
+            };
+          } else if (esAjusteStock) {
+            const stockMapAjustes = {};
+            prodsFisicosParaSede.forEach(p => {
+              stockMapAjustes[(p.nombre || '').toLowerCase().trim()] = p.stock;
+            });
+            ajusteStockObj = {
+              stocks: stockMapAjustes,
+              supervisor: supervisorSession?.nombre || 'Supervisor',
+              timestamp: Date.now()
+            };
+          }
         } else {
           // 🛡️ REPLICACIÓN INTELIGENTE A OTRAS SEDES:
           // NO sobrescribir el catálogo completo de la otra sede.
@@ -2428,32 +2641,41 @@
               p_token: supAuthToken,
               p_store_email: sedeEmail
             });
-            const sedeCat = (curRes && curRes.ok && Array.isArray(curRes.catalogo_inicial)) ? curRes.catalogo_inicial : [];
-            const stockExistenteMap = {};
+            const sedeCat = (curRes && curRes.ok && Array.isArray(curRes.catalogo_inicial)) ? [...curRes.catalogo_inicial] : [];
+            const stockExistenteById = {};
+            const stockExistenteByName = {};
             if (curRes && curRes.ok && Array.isArray(curRes.stock_productos)) {
               curRes.stock_productos.forEach(sp => {
-                if (sp && sp.nombre) stockExistenteMap[sp.nombre.toLowerCase().trim()] = parseInt(sp.stock) || 0;
+                if (!sp) return;
+                const st = parseInt(sp.stock) || 0;
+                if (sp.id !== undefined && sp.id !== null && sp.id !== '') stockExistenteById[String(sp.id)] = st;
+                if (sp.nombre) stockExistenteByName[sp.nombre.toLowerCase().trim()] = st;
               });
             }
 
+            let esNuevoEnSede = false;
             if (itemModificado) {
-              const normTarget = (itemModificado.nombre || '').toLowerCase().trim();
-              const idx = sedeCat.findIndex(x => (x.id && x.id === itemModificado.id) || ((x.nombre || '').toLowerCase().trim() === normTarget));
+              const { _pendienteSync, ...itemLimpio } = itemModificado;
+              const normTarget = (itemLimpio.nombre || '').toLowerCase().trim();
+              const idx = sedeCat.findIndex(x => (x.id && String(x.id) === String(itemLimpio.id)) || ((x.nombre || '').toLowerCase().trim() === normTarget));
 
               if (idx !== -1) {
-                const stockPropio = stockExistenteMap[normTarget] !== undefined ? stockExistenteMap[normTarget] : (sedeCat[idx].stock || 0);
+                const byId = sedeCat[idx].id ? stockExistenteById[String(sedeCat[idx].id)] : undefined;
+                const byName = stockExistenteByName[normTarget];
+                const stockPropio = byId !== undefined ? byId : (byName !== undefined ? byName : (parseInt(sedeCat[idx].stock) || 0));
                 sedeCat[idx] = {
                   ...sedeCat[idx],
-                  categoria: itemModificado.categoria,
-                  nombre: itemModificado.nombre,
-                  litros: itemModificado.litros,
-                  incluyeAguaCortesia: itemModificado.incluyeAguaCortesia,
-                  moneda: itemModificado.moneda,
-                  precio: itemModificado.precio,
-                  stock: (itemModificado.categoria === 'producto') ? stockPropio : null
+                  categoria: itemLimpio.categoria,
+                  nombre: itemLimpio.nombre,
+                  litros: itemLimpio.litros,
+                  incluyeAguaCortesia: itemLimpio.incluyeAguaCortesia,
+                  moneda: itemLimpio.moneda,
+                  precio: itemLimpio.precio,
+                  stock: (itemLimpio.categoria === 'producto') ? stockPropio : 0
                 };
               } else {
-                sedeCat.push({ ...itemModificado });
+                sedeCat.push({ ...itemLimpio });
+                esNuevoEnSede = true;
               }
             }
 
@@ -2461,17 +2683,38 @@
             prodsFisicosParaSede = catalogoParaSede
               .filter(item => item.categoria === 'producto')
               .map(p => {
-                const norm = (p.nombre || '').toLowerCase().trim();
-                const realStock = stockExistenteMap[norm];
+                const byId = (p.id !== undefined && p.id !== null) ? stockExistenteById[String(p.id)] : undefined;
+                const realStock = byId !== undefined ? byId : stockExistenteByName[(p.nombre || '').toLowerCase().trim()];
                 return {
+                  id: p.id,
                   nombre: p.nombre,
                   stock: (realStock !== undefined && realStock !== null) ? realStock : (parseInt(p.stock) || 0),
                   precio: parseFloat(p.precio) || 0
                 };
               });
 
+            if (esNuevoEnSede && itemModificado && itemModificado.categoria === 'producto' && (parseInt(itemModificado.stock) || 0) > 0) {
+              const stInit = parseInt(itemModificado.stock) || 0;
+              const stockMapSede = {};
+              if (itemModificado.id) stockMapSede[String(itemModificado.id)] = stInit;
+              if (itemModificado.nombre) stockMapSede[itemModificado.nombre.toLowerCase().trim()] = stInit;
+              ajusteStockObj = {
+                stocks: stockMapSede,
+                op: {
+                  op_id: 'op_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7),
+                  id: itemModificado.id,
+                  nombre: itemModificado.nombre,
+                  tipo: 'fijar',
+                  cantidad: stInit,
+                  nuevoStock: stInit
+                },
+                supervisor: supervisorSession?.nombre || 'Supervisor',
+                timestamp: Date.now()
+              };
+            }
           } catch (eRepl) {
             console.warn(`Error al preparar replicación inteligente para ${sedeEmail}:`, eRepl);
+            failedSedes.push(REFILLH2O_SEDES[sedeEmail.toLowerCase()]?.sede || sedeEmail);
             continue;
           }
         }
@@ -2480,33 +2723,29 @@
         catalogoParaSede = ordenarCatalogo(catalogoParaSede);
         prodsFisicosParaSede = [...prodsFisicosParaSede].sort(compararNombreEs);
 
-        let ajusteStockObj = null;
-        if (esAjusteStock) {
-          const stockMapAjustes = {};
-          prodsFisicosParaSede.forEach(p => {
-            stockMapAjustes[(p.nombre || '').toLowerCase().trim()] = p.stock;
+        try {
+          const saveRes = await callSupRpc('rpc_supervisor_save_catalogo_stock', {
+            p_token: supAuthToken,
+            p_store_email: sedeEmail,
+            p_catalogo: catalogoParaSede,
+            p_stock_productos: prodsFisicosParaSede,
+            p_ajuste_stock: ajusteStockObj
           });
-          ajusteStockObj = {
-            stocks: stockMapAjustes,
-            supervisor: supervisorSession?.nombre || 'Supervisor',
-            timestamp: Date.now()
-          };
-        }
-
-        const saveRes = await callSupRpc('rpc_supervisor_save_catalogo_stock', {
-          p_token: supAuthToken,
-          p_store_email: sedeEmail,
-          p_catalogo: catalogoParaSede,
-          p_stock_productos: prodsFisicosParaSede,
-          p_ajuste_stock: ajusteStockObj
-        });
-        if (!saveRes || !saveRes.ok) {
-          throw new Error(saveRes?.error || `Error guardando catálogo/stock (${sedeEmail})`);
-        }
-        if (esAjusteStock) {
-          console.log('[Supervisor] 📡 Comando de ajuste remoto de stock emitido hacia la tablet:', sedeEmail);
+          if (!saveRes || !saveRes.ok) {
+            throw new Error(saveRes?.error || `Error guardando catálogo/stock (${sedeEmail})`);
+          }
+          if (ajusteStockObj) {
+            console.log('[Supervisor] 📡 Comando atómico de stock emitido hacia la tablet:', sedeEmail);
+          }
+        } catch (errSaveSede) {
+          if (sedeEmail === currentStoreEmail || listaSedes.length === 1) {
+            throw errSaveSede;
+          }
+          console.warn(`Error al guardar replicación en ${sedeEmail}:`, errSaveSede);
+          failedSedes.push(REFILLH2O_SEDES[sedeEmail.toLowerCase()]?.sede || sedeEmail);
         }
       }
+      return { ok: true, failedSedes };
     } catch (e) {
       console.warn('Error guardando catálogo:', e);
       throw e;
@@ -2992,6 +3231,7 @@
   }
 
   async function guardarMetasRefillSupEnNube(nextCfg) {
+    const prevCfg = metasRefillSupCache;
     const norm = normalizarMetasRefillSup({
       ...nextCfg,
       actualizadoEn: new Date().toISOString()
@@ -2999,14 +3239,20 @@
     metasRefillSupCache = norm;
     renderizarMetasSedesSupUI();
 
-    const res = await callSupRpc('rpc_visor_save_metas_refill', {
-      p_token: supAuthToken,
-      p_metas: norm
-    });
-    if (!res || !res.ok) {
-      throw new Error(res?.error || 'Error guardando metas en la nube');
+    try {
+      const res = await callSupRpc('rpc_visor_save_metas_refill', {
+        p_token: supAuthToken,
+        p_metas: norm
+      });
+      if (!res || !res.ok) {
+        throw new Error(res?.error || 'Error guardando metas en la nube');
+      }
+      return norm;
+    } catch (err) {
+      metasRefillSupCache = prevCfg;
+      renderizarMetasSedesSupUI();
+      throw err;
     }
-    return norm;
   }
 
   function repaintSupMetaRows() {
