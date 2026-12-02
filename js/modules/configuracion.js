@@ -391,6 +391,7 @@ export function renderConfiguracion(container) {
               <option value="oeste">📍 El Paraíso / Libertador</option>
               <option value="santa_eduvigis">📍 Santa Eduvigis / Sucre - Chacao</option>
               <option value="santa_fe">📍 Santa Fe / Baruta</option>
+              <option value="la_trinidad">📍 La Trinidad / Baruta - El Hatillo</option>
             </select>
           </div>
         </div>

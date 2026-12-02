@@ -41,7 +41,8 @@ export function getNombreTiendaCompleto() {
     'refillh2o.ldc@gmail.com': 'Refill H2O - Los Dos Caminos',
     'refillh2o.sr@gmail.com': 'Refill H2O - Santa Rosa',
     'refillh2o.sp@gmail.com': 'Refill H2O - Santa Paula',
-    'refillh2o.sf@gmail.com': 'Refill H2O - Santa Fe'
+    'refillh2o.sf@gmail.com': 'Refill H2O - Santa Fe',
+    'refillh2o.lt@gmail.com': 'Refill H2O - La Trinidad'
   };
 
   if (userEmail && sedesMap[userEmail]) {

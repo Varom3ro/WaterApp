@@ -388,6 +388,38 @@ class Store {
                     'El Cafetal',
                     'San Román'
                 ]
+            },
+            la_trinidad: {
+                id: 'la_trinidad',
+                nombre: 'La Trinidad / Baruta - El Hatillo',
+                municipios: ['Baruta', 'El Hatillo', 'Chacao', 'Sucre', 'Libertador'],
+                urbanizaciones: [
+                    'La Trinidad',
+                    'Zona Industrial La Trinidad',
+                    'Sorocaima',
+                    'La Boyera',
+                    'El Hatillo',
+                    'Los Samanes',
+                    'La Tahona',
+                    'Piedra Azul',
+                    'El Placer',
+                    'Oripoto',
+                    'Los Naranjos',
+                    'Alto Hatillo',
+                    'Lomas de La Trinidad',
+                    'Manzanares',
+                    'Prados del Este',
+                    'Alto Prado',
+                    'Santa Inés',
+                    'Terrazas del Club Hípico',
+                    'Lomas del Club Hípico',
+                    'Las Minas de Baruta',
+                    'Baruta',
+                    'El Peñón',
+                    'La Bonita',
+                    'Monte Alto',
+                    'Los Guayabitos'
+                ]
             }
         };
     }
