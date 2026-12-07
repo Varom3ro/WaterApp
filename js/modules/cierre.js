@@ -196,7 +196,7 @@ function renderFormularioArqueo(container, fecha, infoActivo, methods) {
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 20px;">
           ${methods.filter(m => !['credito', 'convenio', 'garantia', 'cortesia', 'saldo_favor'].includes(m.key)).map(m => {
             const isUsd = m.moneda === 'USD' || m.key === 'efectivo_usd';
-            const defaultValue = (!store.isOperario() && m.key === 'pago_movil' && cierreTurno?.bs && typeof cierreTurno.bs.pago_movil === 'number')
+            const defaultValue = (m.key === 'pago_movil' && cierreTurno?.bs && typeof cierreTurno.bs.pago_movil === 'number')
               ? Utils.formatNumber(cierreTurno.bs.pago_movil, true)
               : '0,00';
             return `
