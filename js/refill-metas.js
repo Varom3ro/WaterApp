@@ -119,8 +119,8 @@ export function getDefaultMetasRefillConfig() {
       {
         id: 'ls',
         nombre: 'Los Samanes',
-        email: '',
-        activa: false,
+        email: 'refillh2o.ls@gmail.com',
+        activa: true,
         metas: [
           { nivel: 1, montoUSD: 400, bonoUSD: 10 },
           { nivel: 2, montoUSD: 600, bonoUSD: 20 },

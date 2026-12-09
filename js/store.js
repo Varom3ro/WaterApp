@@ -421,6 +421,28 @@ class Store {
                     'Los Guayabitos'
                 ]
             },
+            los_samanes: {
+                id: 'los_samanes',
+                nombre: 'Los Samanes / Baruta - El Hatillo',
+                municipios: ['Baruta', 'El Hatillo', 'Chacao', 'Sucre', 'Libertador'],
+                urbanizaciones: [
+                    'Los Samanes',
+                    'Terrazas de Los Samanes',
+                    'Lomas de Los Samanes',
+                    'La Bonita',
+                    'La Esmeralda',
+                    'Los Guayabitos',
+                    'Piedra Azul',
+                    'El Placer',
+                    'Las Minas de Baruta',
+                    'Santa Cruz del Este',
+                    'Manzanares',
+                    'Alto Prado',
+                    'Prados del Este',
+                    'La Trinidad',
+                    'El Hatillo'
+                ]
+            },
             santa_paula: {
                 id: 'santa_paula',
                 nombre: 'Santa Paula / El Cafetal - Baruta',
